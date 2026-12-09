@@ -1,51 +1,85 @@
-function setRate(index, value) {
+if (!foundAny) {
+          const fallbackNum = clean.match(/(\d+)/);
+          if (fallbackNum) {
+            bets.push({
+              label: teamName + " — ဘက်ကန်",
+              oddsNote: matchedOdds ? ဒိုင်ကြေး: ${matchedOdds.rawLine} : "ဒိုင်ကြေး မတွေ့ပါ",
+              stake: parseFloat(fallbackNum[1]) * mult,
+              rate: matchedOdds ? matchedOdds.sideRate : defRate,
+              status: "pending"
+            });
+          }
+        }
+      });
+
+      renderBets();
+      recalc();
+    }
+
+    function setStatus(index, status) {
+      bets[index].status = status;
+      renderBets();
+      recalc();
+    }
+
+    function setRate(index, value) {
       const parsed = parseFloat(value);
       bets[index].rate = isNaN(parsed) ? 0 : parsed;
+      renderBets();
       recalc();
     }
 
     function renderBets() {
       const container = document.getElementById("betsList");
       if (bets.length === 0) {
-        container.innerHTML = "<p>ဖတ်လို့ရတဲ့ Bet မတွေ့ပါ။</p>";
+        container.innerHTML = "<p>လောင်းထားတဲ့ စာရင်းထဲမှ ဖတ်လို့ရတဲ့ Bet မတွေ့သေးပါ။</p>";
         return;
       }
 
-      container.innerHTML = bets.map((b, i) => 
-        <div class="bet-card">
-          <div><b>${b.label}</b></div>
-          <div>လောင်းကြေး: <b>${b.stake.toLocaleString()}</b> | Status: <b>${b.status.toUpperCase()}</b></div>
-          <div class="rate-row">
-            <span>ကြေး (Rate):</span>
-            <input type="number" step="0.01" value="${b.rate}" oninput="setRate(${i}, this.value)">
+      container.innerHTML = bets.map((b, i) => {
+        const pnl = calcItemPnL(b);
+        const pnlText = b.status === "pending"
+          ? "ရလဒ် မရွေးရသေးပါ"
+          : (pnl >= 0 ? +${Math.round(pnl).toLocaleString()} (နိုင်) : ${Math.round(pnl).toLocaleString()} (ရှုံး));
+
+        const badgeClass = b.status === "win" ? "badge-win" : (b.status === "loss" ? "badge-loss" : (b.status === "draw" ? "badge-draw" : ""));
+        const statusLabel = b.status === "win" ? "နိုင် (WIN)" : (b.status === "loss" ? "ရှုံး (LOSS)" : (b.status === "draw" ? "သရေ (DRAW)" : "PENDING"));
+
+        return 
+          <div class="bet-card">
+            <div class="bet-header">
+              <div><b>${b.label}</b></div>
+              <span class="badge ${badgeClass}">${statusLabel}</span>
+            </div>
+            <div style="font-size:13px; color:#444; margin-top:4px;">${b.oddsNote}</div>
+            <div style="margin-top:4px;">လောင်းကြေး: <b>${b.stake.toLocaleString()}</b></div>
+            <div class="rate-row">
+              <span>အသုံးပြုကြေး (Rate):</span>
+              <input type="number" step="0.01" value="${b.rate}" onchange="setRate(${i}, this.value)">
+            </div>
+            <div class="controls">
+              <button class="btn-win ${b.status === 'win' ? 'active' : ''}" onclick="setStatus(${i}, 'win')">နိုင်</button>
+              <button class="btn-loss ${b.status === 'loss' ? 'active' : ''}" onclick="setStatus(${i}, 'loss')">ရှုံး</button>
+              <button class="btn-draw ${b.status === 'draw' ? 'active' : ''}" onclick="setStatus(${i}, 'draw')">သရေ</button>
+            </div>
+            <div class="pnl-line" style="color: ${pnl > 0 ? '#166534' : (pnl < 0 ? '#991b1b' : '#374151')};">
+              ဒီပွဲ ရလဒ်: ${pnlText}
+            </div>
           </div>
-          <div class="controls">
-            <button class="${b.status === 'win' ? 'active-btn' : ''}" onclick="setStatus(${i}, 'win')">နိုင် (Win)</button>
-            <button class="${b.status === 'loss' ? 'active-btn' : ''}" onclick="setStatus(${i}, 'loss')">ရှုံး (Loss)</button>
-            <button class="${b.status === 'draw' ? 'active-btn' : ''}" onclick="setStatus(${i}, 'draw')">သရေ (Draw)</button>
-          </div>
-        </div>
-      ).join("");
+        ;
+      }).join("");
     }
 
     function recalc() {
-      const deduct3 = document.getElementById("deduct3").checked;
-      const discount2 = document.getElementById("discount2").checked;
-
-      const winFactor = deduct3 ? 0.97 : 1;
-      const lossFactor = discount2 ? 0.98 : 1;
-
       let totalStake = 0;
       let totalWinNet = 0;
       let totalLossNet = 0;
 
       bets.forEach(b => {
         totalStake += b.stake;
-        if (b.status === "win") {
-          totalWinNet += (b.stake * b.rate) * winFactor;
-        } else if (b.status === "loss") {
-          totalLossNet += b.stake * lossFactor;
-        }
+        const pnl = calcItemPnL(b);
+        if (pnl > 0) totalWinNet += pnl;
+        else if (pnl < 0) totalLossNet += Math.abs(pnl);
       });
 
       const netResult = totalWinNet - totalLossNet;
@@ -59,8 +93,8 @@ function setRate(index, value) {
       ;
     }
 
-    document.getElementById("deduct3").addEventListener("change", recalc);
-    document.getElementById("discount2").addEventListener("change", recalc);
+    document.getElementById("deduct3").addEventListener("change", () => { renderBets(); recalc(); });
+    document.getElementById("discount2").addEventListener("change", () => { renderBets(); recalc(); });
   </script>
 
 </body>
