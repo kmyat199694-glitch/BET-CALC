@@ -89,7 +89,14 @@ Napoli  1+65  4+60</textarea>
         return fallback;
       }
 
-      function parseOddsMap(oddsText, fallbackRate) {
+      function extractGoalLine(goalRaw) {
+        if (!goalRaw) return null;
+        const m = String(goalRaw).trim().match(/^(\d+(?:\.\d+)?)/);
+        if (!m) return null;
+        const v = parseFloat(m[1]);
+        return isNaN(v) ? null : v;
+      }
+function parseOddsMap(oddsText, fallbackRate) {
         const map = {};
         const lines = String(oddsText || "").split(/\r?\n/);
         for (let i = 0; i < lines.length; i++) {
@@ -97,7 +104,8 @@ Napoli  1+65  4+60</textarea>
           if (!clean) continue;
           const parts = clean.split(/\s+/);
           if (parts.length < 2) continue;
-const nameTokens = [];
+
+          const nameTokens = [];
           const restTokens = [];
           for (let j = 0; j < parts.length; j++) {
             const p = parts[j];
@@ -113,6 +121,7 @@ const nameTokens = [];
 
           const sideRate = normalizeRateValue(restTokens[0], fallbackRate);
           const goalRaw = restTokens[1] || "";
+          const goalLine = extractGoalLine(goalRaw);
           let goalRate = sideRate;
 
           const plusMinusMatch = goalRaw.match(/[+\-](\d+)/);
@@ -128,6 +137,7 @@ const nameTokens = [];
             rawLine: clean,
             sideRate: sideRate,
             goalRate: goalRate,
+            goalLine: goalLine,
             goalInfo: goalRaw || "-"
           };
         }
@@ -146,6 +156,33 @@ const nameTokens = [];
           }
         }
         return null;
+      }
+
+      function evaluateByScore(bet, scoreStr) {
+        const m = String(scoreStr || "").trim().match(/^(\d+)\s*[-:]\s*(\d+)$/);
+        if (!m) return null;
+        const h = parseInt(m[1], 10);
+        const a = parseInt(m[2], 10);
+        const totalGoals = h + a;
+
+        if (bet.type === "g_up") {
+          const line = bet.goalLine !== null ? bet.goalLine : 3.5;
+          if (totalGoals > line) return "win";
+          if (totalGoals < line) return "loss";
+          return "draw";
+        }
+
+        if (bet.type === "g_out") {
+          const line = bet.goalLine !== null ? bet.goalLine : 3.5;
+          if (totalGoals < line) return "win";
+          if (totalGoals > line) return "loss";
+          return "draw";
+        }
+
+        // b_out / ဘက်ကန်: ဂိုးကွာခြားချက်အလိုက် အကြမ်းဖျင်း တွက်ပေးခြင်း
+        if (h > a) return "win";
+        if (h < a) return "loss";
+        return "draw";
       }
 
       function calcItemPnL(bet) {
@@ -176,8 +213,7 @@ const nameTokens = [];
         for (let idx = 0; idx < lines.length; idx++) {
           const clean = lines[idx].trim();
           if (!clean) continue;
-
-          const teamMatch = clean.match(/^([A-Za-z0-9\s]+?)(?=\s+(?:b\s*out|g\s*out|g\s*up|\d))/i);
+const teamMatch = clean.match(/^([A-Za-z0-9\s]+?)(?=\s+(?:b\s*out|g\s*out|g\s*up|\d))/i);
           const teamName = teamMatch ? teamMatch[1].trim() : ("Line " + (idx + 1));
           const matchedOdds = findOddsForTeam(teamName, oddsMap);
 
@@ -189,10 +225,13 @@ const nameTokens = [];
 
           if (bOutMatch) {
             bets.push({
+              type: "b_out",
               label: teamName + " — ဘက်ကန် (B out)",
               oddsNote: matchedOdds ? ("ဒိုင်ကြေး: " + matchedOdds.rawLine) : "ဒိုင်ကြေး မတွေ့ပါ",
               stake: parseFloat(bOutMatch[1]) * mult,
               rate: matchedOdds ? matchedOdds.sideRate : defRate,
+              goalLine: matchedOdds ? matchedOdds.goalLine : null,
+              score: "",
               status: "pending"
             });
             foundAny = true;
@@ -200,20 +239,27 @@ const nameTokens = [];
 
           if (gOutMatch) {
             bets.push({
+              type: "g_out",
               label: teamName + " — ဂိုးအောက် (G out)",
               oddsNote: matchedOdds ? ("ဒိုင်ဂိုးကြေး: " + matchedOdds.goalInfo) : "ဒိုင်ကြေး မတွေ့ပါ",
               stake: parseFloat(gOutMatch[1]) * mult,
               rate: matchedOdds ? matchedOdds.goalRate : defRate,
+              goalLine: matchedOdds ? matchedOdds.goalLine : null,
+              score: "",
               status: "pending"
             });
             foundAny = true;
           }
-if (gUpMatch) {
+
+          if (gUpMatch) {
             bets.push({
+              type: "g_up",
               label: teamName + " — ဂိုးပေါ် (G up)",
               oddsNote: matchedOdds ? ("ဒိုင်ဂိုးကြေး: " + matchedOdds.goalInfo) : "ဒိုင်ကြေး မတွေ့ပါ",
               stake: parseFloat(gUpMatch[1]) * mult,
               rate: matchedOdds ? matchedOdds.goalRate : defRate,
+              goalLine: matchedOdds ? matchedOdds.goalLine : null,
+              score: "",
               status: "pending"
             });
             foundAny = true;
@@ -223,10 +269,13 @@ if (gUpMatch) {
             const fallbackNum = clean.match(/(\d+)/);
             if (fallbackNum) {
               bets.push({
+                type: "b_out",
                 label: teamName + " — ဘက်ကန်",
                 oddsNote: matchedOdds ? ("ဒိုင်ကြေး: " + matchedOdds.rawLine) : "ဒိုင်ကြေး မတွေ့ပါ",
                 stake: parseFloat(fallbackNum[1]) * mult,
                 rate: matchedOdds ? matchedOdds.sideRate : defRate,
+                goalLine: matchedOdds ? matchedOdds.goalLine : null,
+                score: "",
                 status: "pending"
               });
             }
@@ -252,6 +301,17 @@ if (gUpMatch) {
         recalc();
       };
 
+      window.setBetScore = function (index, value) {
+        if (!bets[index]) return;
+        bets[index].score = value;
+        const autoStatus = evaluateByScore(bets[index], value);
+        if (autoStatus) {
+          bets[index].status = autoStatus;
+        }
+        renderBets();
+        recalc();
+      };
+
       function renderBets() {
         const container = document.getElementById("betsList");
         if (bets.length === 0) {
@@ -261,7 +321,7 @@ if (gUpMatch) {
 
         let html = "";
         for (let i = 0; i < bets.length; i++) {
-          const b = bets[i];
+const b = bets[i];
           const pnl = calcItemPnL(b);
           const pnlRounded = Math.round(pnl);
           const pnlText = b.status === "pending"
@@ -280,7 +340,9 @@ if (gUpMatch) {
             '<div style="font-size:13px; color:#444; margin-top:4px;">' + b.oddsNote + '</div>' +
             '<div style="margin-top:4px;">လောင်းကြေး: <b>' + b.stake.toLocaleString() + '</b></div>' +
             '<div class="rate-row">' +
-              '<span>အသုံးပြုကြေး (Rate):</span>' +
+              '<span>Score (ဥပမာ 2-1):</span>' +
+              '<input type="text" value="' + (b.score || "") + '" placeholder="2-1" style="width:70px;" onchange="setBetScore(' + i + ', this.value)">' +
+              '<span>ကြေး:</span>' +
               '<input type="number" step="0.01" value="' + b.rate + '" onchange="setBetRate(' + i + ', this.value)">' +
             '</div>' +
             '<div class="controls">' +
@@ -298,7 +360,8 @@ if (gUpMatch) {
         let totalStake = 0;
         let totalWinNet = 0;
         let totalLossNet = 0;
-for (let i = 0; i < bets.length; i++) {
+
+        for (let i = 0; i < bets.length; i++) {
           const b = bets[i];
           totalStake += b.stake;
           const pnl = calcItemPnL(b);
