@@ -1,57 +1,50 @@
-<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Bet Calc</title>
-</head>
-<body>
-
-  <h3>စာအချပ်လိုက် ထည့်ရန်</h3>
-  <textarea id="inputBox" rows="8" style="width:100%; max-width:450px;" placeholder="Viking B out 1500 g up1500&#10;Roma 1500 g out 1500"></textarea><br><br>
-
-  <label>
-    Multiplier (1500 → 150000 ဆို 100):
-    <input type="number" id="mult" value="100">
-  </label><br><br>
-
-  <label>
-    Win Rate (ဥပမာ 65% ဆို 0.65):
-    <input type="number" step="0.01" id="winRate" value="0.65">
-  </label><br><br>
-
-  <label>
-    <input type="checkbox" id="deduct3" checked> နိုင်ရင် 3% နှုတ်မည် (× 0.97)
-  </label><br><br>
-
-  <button onclick="runCalc()">တွက်မည်</button>
-  <div id="resultBox" style="margin-top: 15px;"></div>
-
-  <script>
-    function runCalc() {
-      let rawText = document.getElementById("inputBox").value;
-      let mult = parseFloat(document.getElementById("mult").value) || 1;
-      let winRate = parseFloat(document.getElementById("winRate").value) || 1;
-      let deduct3 = document.getElementById("deduct3").checked;
-
-      let lines = rawText.split("\n");
-      let html = "";
-
-      for (let i = 0; i < lines.length; i++) {
-        let line = lines[i].trim();
-        if (line === "") continue;
-
-        let nums = line.match(/\d+/g) || [];
-        let stakes = nums.map(n => parseFloat(n) * mult);
-        let sampleWin = stakes.map(s => deduct3 ? (s * winRate * 0.97) : (s * winRate));
-
-        html += "<div style='margin-bottom:8px;'><b>" + line + "</b><br>" +
-                "Stakes: " + stakes.join(", ") + "<br>" +
-                "Sample Win (" + (winRate * 100) + "%): " + sampleWin.join(", ") + "</div>";
-      }
-
-      document.getElementById("resultBox").innerHTML = html;
+<div class="bet-card">
+          <div><b>${b.label}</b></div>
+          <div>လောင်းကြေး: <b>${b.stake.toLocaleString()}</b> | Status: <b>${b.status.toUpperCase()}</b></div>
+          <div class="controls">
+            <button onclick="setStatus(${i}, 'win')">နိုင် (Win)</button>
+            <button onclick="setStatus(${i}, 'loss')">ရှုံး (Loss)</button>
+            <button onclick="setStatus(${i}, 'draw')">သရေ (Draw)</button>
+          </div>
+        </div>
+      ).join("");
     }
+
+    function recalc() {
+      const winRate = parseFloat(document.getElementById("winRate").value) || 0.65;
+      const deduct3 = document.getElementById("deduct3").checked;
+      const discount2 = document.getElementById("discount2").checked;
+
+      const winFactor = deduct3 ? 0.97 : 1;
+      const lossFactor = discount2 ? 0.98 : 1;
+
+      let totalStake = 0;
+      let totalWinNet = 0;
+      let totalLossNet = 0;
+
+      bets.forEach(b => {
+        totalStake += b.stake;
+        if (b.status === "win") {
+          totalWinNet += (b.stake * winRate) * winFactor;
+        } else if (b.status === "loss") {
+          totalLossNet += b.stake * lossFactor;
+        }
+      });
+
+      const netResult = totalWinNet - totalLossNet;
+      const summary = document.getElementById("summaryBox");
+      summary.style.display = bets.length ? "block" : "none";
+      summary.innerHTML = 
+        စုစုပေါင်း လောင်းကြေး: ${totalStake.toLocaleString()}<br>
+        နိုင်ငွေ (3% ဖြတ်ပြီး): +${Math.round(totalWinNet).toLocaleString()}<br>
+        ရှုံးငွေ (2% လျော့ပြီး): -${Math.round(totalLossNet).toLocaleString()}<br>
+        အသားတင် ရလဒ်: ${netResult >= 0 ? "+" : ""}${Math.round(netResult).toLocaleString()}
+      `;
+    }
+
+    document.getElementById("winRate").addEventListener("input", recalc);
+    document.getElementById("deduct3").addEventListener("change", recalc);
+    document.getElementById("discount2").addEventListener("change", recalc);
   </script>
 
 </body>
