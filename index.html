@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bet Calc</title>
+</head>
+<body>
+
+  <h3>စာအချပ်လိုက် ထည့်ရန်</h3>
+  <textarea id="inputBox" rows="8" style="width:100%; max-width:450px;" placeholder="Viking B out 1500 g up1500&#10;Roma 1500 g out 1500"></textarea><br><br>
+
+  <label>
+    Multiplier (1500 → 150000 ဆို 100):
+    <input type="number" id="mult" value="100">
+  </label><br><br>
+
+  <label>
+    Win Rate (ဥပမာ 65% ဆို 0.65):
+    <input type="number" step="0.01" id="winRate" value="0.65">
+  </label><br><br>
+
+  <label>
+    <input type="checkbox" id="deduct3" checked> နိုင်ရင် 3% နှုတ်မည် (× 0.97)
+  </label><br><br>
+
+  <button onclick="runCalc()">တွက်မည်</button>
+  <div id="resultBox" style="margin-top: 15px;"></div>
+
+  <script>
+    function runCalc() {
+      let rawText = document.getElementById("inputBox").value;
+      let mult = parseFloat(document.getElementById("mult").value) || 1;
+      let winRate = parseFloat(document.getElementById("winRate").value) || 1;
+      let deduct3 = document.getElementById("deduct3").checked;
+
+      let lines = rawText.split("\n");
+      let html = "";
+
+      for (let i = 0; i < lines.length; i++) {
+        let line = lines[i].trim();
+        if (line === "") continue;
+
+        let nums = line.match(/\d+/g) || [];
+        let stakes = nums.map(n => parseFloat(n) * mult);
+        let sampleWin = stakes.map(s => deduct3 ? (s * winRate * 0.97) : (s * winRate));
+
+        html += "<div style='margin-bottom:8px;'><b>" + line + "</b><br>" +
+                "Stakes: " + stakes.join(", ") + "<br>" +
+                "Sample Win (" + (winRate * 100) + "%): " + sampleWin.join(", ") + "</div>";
+      }
+
+      document.getElementById("resultBox").innerHTML = html;
+    }
+  </script>
+
+</body>
+</html>
