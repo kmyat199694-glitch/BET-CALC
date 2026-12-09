@@ -1,3 +1,220 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bet Calc</title>
+  <style>
+    body { font-family: Arial, sans-serif; padding: 12px; max-width: 560px; margin: auto; }
+    textarea { width: 100%; box-sizing: border-box; padding: 8px; font-family: monospace; }
+    .box-title { margin: 12px 0 6px; font-weight: bold; }
+    .bet-card { border: 1px solid #bbb; border-radius: 8px; padding: 10px; margin-bottom: 10px; background: #fafafa; }
+    .bet-header { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .badge { padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: bold; background: #e5e7eb; }
+    .badge-win { background: #dcfce7; color: #166534; }
+    .badge-loss { background: #fee2e2; color: #991b1b; }
+    .badge-draw { background: #e0f2fe; color: #075985; }
+    .rate-row { margin-top: 8px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14px; }
+    .rate-row input { width: 80px; padding: 4px 6px; }
+    .controls { margin-top: 8px; display: flex; gap: 6px; flex-wrap: wrap; }
+    button { padding: 6px 10px; cursor: pointer; border-radius: 5px; border: 1px solid #888; background: #fff; }
+    .btn-win.active { background: #16a34a; color: #fff; border-color: #16a34a; }
+    .btn-loss.active { background: #dc2626; color: #fff; border-color: #dc2626; }
+    .btn-draw.active { background: #0284c7; color: #fff; border-color: #0284c7; }
+    .primary-btn { background: #111827; color: #fff; border-color: #111827; padding: 8px 14px; font-weight: bold; }
+    .pnl-line { margin-top: 6px; font-size: 14px; font-weight: bold; }
+    .summary { background: #f3f4f6; padding: 12px; border-radius: 8px; margin-top: 14px; font-weight: bold; line-height: 1.7; }
+  </style>
+</head>
+<body>
+
+  <div class="box-title">၁။ ဒိုင်ဖွင့်ကြေး (Paste ချရန်)</div>
+  <textarea id="oddsBox" rows="6">Viking    65  4+65
+Villarreal  2-50  4+25
+AEK  25   3+35
+Roma  1-15  3-70
+PSG 95    3-35
+Barce  85   4+90
+Bayern  2-40  4=
+MU  85  4+60
+Napoli  1+65  4+60</textarea>
+
+  <div class="box-title">၂။ ကိုယ်လောင်းထားတဲ့ဟာ (ထည့်ရန်)</div>
+  <textarea id="myBetBox" rows="5" placeholder="Viking B out 1500 g up1500&#10;Roma 1500 g out 1500"></textarea>
+
+  <br><br>
+  <label>
+    Multiplier:
+    <input type="number" id="mult" value="100" style="width: 80px;">
+  </label>
+  &nbsp;&nbsp;
+  <label>
+    Default ကြေး (မတွေ့ရင်):
+    <input type="number" step="0.01" id="defaultRate" value="0.65" style="width: 80px;">
+  </label>
+
+  <br><br>
+  <label>
+    <input type="checkbox" id="deduct3" checked> နိုင်ရင် 3% ဖြတ်မည် (× 0.97)
+  </label>
+  &nbsp;&nbsp;
+  <label>
+    <input type="checkbox" id="discount2" checked> ရှုံးရင် 2% လျော့တွက်မည် (× 0.98)
+  </label>
+
+  <br><br>
+  <button class="primary-btn" onclick="parseAndBuild()">စာရင်းခွဲပြီး တွက်မည်</button>
+
+  <div id="betsList" style="margin-top: 14px;"></div>
+  <div id="summaryBox" class="summary" style="display:none;"></div>
+
+  <script>
+    let bets = [];
+
+    function normalizeRateValue(rawToken, fallback) {
+      if (!rawToken) return fallback;
+      const t = rawToken.trim();
+      // ဥပမာ 2-50 -> 2.50, 1-15 -> 1.15
+      if (/^\d+-\d+$/.test(t)) {
+        const parts = t.split("-");
+        const val = parseFloat(parts[0] + "." + parts[1]);
+        return isNaN(val) ? fallback : val;
+      }
+      // ဥပမာ 4+65 -> 0.65 or 4.65 (ဂိုးကြေးမှာ + နောက်က ဂဏန်းကို 100 နဲ့စားတာ ဒါမှမဟုတ် တိုက်ရိုက်)
+      const numMatch = t.match(/(\d+(?:\.\d+)?)/);
+      if (numMatch) {
+        let n = parseFloat(numMatch[1]);
+        if (n >= 10) n = n / 100;
+        return isNaN(n) ? fallback : n;
+      }
+      return fallback;
+    }
+
+    function parseOddsMap(oddsText, fallbackRate) {
+      const map = {};
+      oddsText.split("\n").forEach(line => {
+        const clean = line.trim();
+        if (!clean) return;
+        const parts = clean.split(/\s+/);
+        if (parts.length < 2) return;
+                // အသင်းနာမည် (ရှေ့ပိုင်း စာလုံးများ)
+        const nameTokens = [];
+        const restTokens = [];
+        parts.forEach(p => {
+          if (/^[A-Za-z]+$/.test(p) && restTokens.length === 0) {
+            nameTokens.push(p);
+          } else {
+            restTokens.push(p);
+          }
+        });
+
+        const key = nameTokens.join(" ").toLowerCase();
+        if (!key) return;
+
+        const sideRate = normalizeRateValue(restTokens[0], fallbackRate);
+        const goalRaw = restTokens[1] || "";
+        // ဂိုးကြေးထဲက + / - နောက်က ဂဏန်း (ဥပမာ 4+65 -> 65 -> 0.65)
+        let goalRate = sideRate;
+        const plusMinusMatch = goalRaw.match(/[+\-](\d+)/);
+        if (plusMinusMatch) {
+          let g = parseFloat(plusMinusMatch[1]);
+          if (g >= 10) g = g / 100;
+          goalRate = g;
+        } else if (goalRaw && goalRaw !== "4=") {
+          goalRate = normalizeRateValue(goalRaw, sideRate);
+        }
+
+        map[key] = {
+          rawLine: clean,
+          sideRate: sideRate,
+          goalRate: goalRate,
+          goalInfo: goalRaw || "-"
+        };
+      });
+      return map;
+    }
+
+    function findOddsForTeam(teamName, oddsMap) {
+      const t = teamName.toLowerCase().trim();
+      if (oddsMap[t]) return oddsMap[t];
+      for (const k of Object.keys(oddsMap)) {
+        if (k.startsWith(t) || t.startsWith(k)) {
+          return oddsMap[k];
+        }
+      }
+      return null;
+    }
+
+    function calcItemPnL(bet) {
+      const deduct3 = document.getElementById("deduct3").checked;
+      const discount2 = document.getElementById("discount2").checked;
+      const winFactor = deduct3 ? 0.97 : 1;
+      const lossFactor = discount2 ? 0.98 : 1;
+
+      if (bet.status === "win") {
+        return (bet.stake * bet.rate) * winFactor;
+      }
+      if (bet.status === "loss") {
+        return -(bet.stake * lossFactor);
+      }
+      return 0;
+    }
+
+    function parseAndBuild() {
+      const oddsText = document.getElementById("oddsBox").value;
+      const betText = document.getElementById("myBetBox").value;
+      const mult = parseFloat(document.getElementById("mult").value) || 100;
+      const defRate = parseFloat(document.getElementById("defaultRate").value) || 0.65;
+
+      const oddsMap = parseOddsMap(oddsText, defRate);
+      bets = [];
+
+      betText.split("\n").forEach((line, idx) => {
+        const clean = line.trim();
+        if (!clean) return;
+
+        const teamMatch = clean.match(/^([A-Za-z0-9\s]+?)(?=\s+(?:b\s*out|g\s*out|g\s*up|\d))/i);
+        const teamName = teamMatch ? teamMatch[1].trim() : ("Line " + (idx + 1));
+        const matchedOdds = findOddsForTeam(teamName, oddsMap);
+
+        const bOutMatch = clean.match(/\bb\s*out\s*(\d+)/i);
+        const gOutMatch = clean.match(/\bg\s*out\s*(\d+)/i);
+        const gUpMatch = clean.match(/\bg\s*up\s*(\d+)/i);
+
+        let foundAny = false;
+
+        if (bOutMatch) {
+          bets.push({
+            label: teamName + " — ဘက်ကန် (B out)",
+            oddsNote: matchedOdds ? ဒိုင်ကြေး: ${matchedOdds.rawLine} : "ဒိုင်ကြေး မတွေ့ပါ",
+            stake: parseFloat(bOutMatch[1]) * mult,
+            rate: matchedOdds ? matchedOdds.sideRate : defRate,
+            status: "pending"
+          });
+          foundAny = true;
+        }
+
+        if (gOutMatch) {
+          bets.push({
+            label: teamName + " — ဂိုးအောက် (G out)",
+            oddsNote: matchedOdds ? ဒိုင်ဂိုးကြေး: ${matchedOdds.goalInfo} : "ဒိုင်ကြေး မတွေ့ပါ",
+            stake: parseFloat(gOutMatch[1]) * mult,
+            rate: matchedOdds ? matchedOdds.goalRate : defRate,
+            status: "pending"
+          });
+          foundAny = true;
+        }
+
+        if (gUpMatch) {
+          bets.push({
+            label: teamName + " — ဂိုးပေါ် (G up)",
+            oddsNote: matchedOdds ? ဒိုင်ဂိုးကြေး: ${matchedOdds.goalInfo} : "ဒိုင်ကြေး မတွေ့ပါ",
+            stake: parseFloat(gUpMatch[1]) * mult,
+            rate: matchedOdds ? matchedOdds.goalRate : defRate,
+            status: "pending"
+          });
+          foundAny = true;
+        }
 if (!foundAny) {
           const fallbackNum = clean.match(/(\d+)/);
           if (fallbackNum) {
