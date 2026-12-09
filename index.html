@@ -1,17 +1,34 @@
-<div class="bet-card">
+function setRate(index, value) {
+      const parsed = parseFloat(value);
+      bets[index].rate = isNaN(parsed) ? 0 : parsed;
+      recalc();
+    }
+
+    function renderBets() {
+      const container = document.getElementById("betsList");
+      if (bets.length === 0) {
+        container.innerHTML = "<p>ဖတ်လို့ရတဲ့ Bet မတွေ့ပါ။</p>";
+        return;
+      }
+
+      container.innerHTML = bets.map((b, i) => 
+        <div class="bet-card">
           <div><b>${b.label}</b></div>
           <div>လောင်းကြေး: <b>${b.stake.toLocaleString()}</b> | Status: <b>${b.status.toUpperCase()}</b></div>
+          <div class="rate-row">
+            <span>ကြေး (Rate):</span>
+            <input type="number" step="0.01" value="${b.rate}" oninput="setRate(${i}, this.value)">
+          </div>
           <div class="controls">
-            <button onclick="setStatus(${i}, 'win')">နိုင် (Win)</button>
-            <button onclick="setStatus(${i}, 'loss')">ရှုံး (Loss)</button>
-            <button onclick="setStatus(${i}, 'draw')">သရေ (Draw)</button>
+            <button class="${b.status === 'win' ? 'active-btn' : ''}" onclick="setStatus(${i}, 'win')">နိုင် (Win)</button>
+            <button class="${b.status === 'loss' ? 'active-btn' : ''}" onclick="setStatus(${i}, 'loss')">ရှုံး (Loss)</button>
+            <button class="${b.status === 'draw' ? 'active-btn' : ''}" onclick="setStatus(${i}, 'draw')">သရေ (Draw)</button>
           </div>
         </div>
       ).join("");
     }
 
     function recalc() {
-      const winRate = parseFloat(document.getElementById("winRate").value) || 0.65;
       const deduct3 = document.getElementById("deduct3").checked;
       const discount2 = document.getElementById("discount2").checked;
 
@@ -25,7 +42,7 @@
       bets.forEach(b => {
         totalStake += b.stake;
         if (b.status === "win") {
-          totalWinNet += (b.stake * winRate) * winFactor;
+          totalWinNet += (b.stake * b.rate) * winFactor;
         } else if (b.status === "loss") {
           totalLossNet += b.stake * lossFactor;
         }
@@ -39,10 +56,9 @@
         နိုင်ငွေ (3% ဖြတ်ပြီး): +${Math.round(totalWinNet).toLocaleString()}<br>
         ရှုံးငွေ (2% လျော့ပြီး): -${Math.round(totalLossNet).toLocaleString()}<br>
         အသားတင် ရလဒ်: ${netResult >= 0 ? "+" : ""}${Math.round(netResult).toLocaleString()}
-      `;
+      ;
     }
 
-    document.getElementById("winRate").addEventListener("input", recalc);
     document.getElementById("deduct3").addEventListener("change", recalc);
     document.getElementById("discount2").addEventListener("change", recalc);
   </script>
